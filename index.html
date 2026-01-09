@@ -1,0 +1,1199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>측정기 통합 웹앱 (WER/CER + 지연)</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --panel:#111827; --panel2:#0f172a; --text:#e5e7eb; --muted:#9ca3af;
+      --ok:#153a22; --sub:#3a1a1a; --del:#3a2e10; --ins:#11263a;
+      --border:#243244;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; background:var(--bg); color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", Arial, sans-serif;}
+    .wrap{max-width:1240px; margin:0 auto; padding:18px;}
+    h1{margin:0 0 12px; font-size:20px; font-weight:900;}
+
+    .topbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px;}
+    .tabs{display:flex; gap:8px; flex-wrap:wrap;}
+    .tabbtn{appearance:none; border:1px solid var(--border); background:rgba(255,255,255,.06);
+      color:var(--text); padding:9px 12px; border-radius:12px; font-weight:900; cursor:pointer;}
+    .tabbtn:hover{background:rgba(255,255,255,.1)}
+    .tabbtn[aria-selected="true"]{background:rgba(255,255,255,.14)}
+
+    .grid{display:grid; grid-template-columns: 1fr; gap:12px;}
+    @media (min-width: 980px){ .grid{grid-template-columns: 420px 1fr;} }
+
+    .card{background:linear-gradient(180deg, var(--panel), var(--panel2)); border:1px solid var(--border);
+      border-radius:14px; padding:14px; box-shadow: 0 10px 30px rgba(0,0,0,.25);}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+
+    label{font-size:12px; color:var(--muted)}
+    .small{font-size:12px; color:var(--muted); line-height:1.4}
+    .pill{display:inline-flex; gap:6px; align-items:center; padding:2px 10px; border-radius:999px; border:1px solid var(--border); font-size:12px; color:var(--muted)}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+
+    input[type=file]{width:100%; padding:8px; border:1px dashed var(--border); border-radius:10px; background:rgba(255,255,255,.03); color:var(--text)}
+    input[type=text], input[type=number], textarea, select{border:1px solid var(--border); border-radius:10px; background:rgba(255,255,255,.03); color:var(--text)}
+    input[type=text]{width:100%; padding:10px;}
+    input[type=number]{width:90px; padding:8px;}
+    textarea{width:100%; padding:10px; min-height:160px; resize:vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:12px;}
+    select{padding:6px 8px;}
+
+    button{appearance:none; border:1px solid var(--border); background:rgba(255,255,255,.06);
+      color:var(--text); padding:10px 12px; border-radius:12px; font-weight:800; cursor:pointer;}
+    button:hover{background:rgba(255,255,255,.1)}
+    button:disabled{opacity:.45; cursor:not-allowed}
+
+    table{width:100%; border-collapse:separate; border-spacing:0; font-size:13px;}
+    th, td{padding:9px 10px; border-bottom:1px solid var(--border); vertical-align:top;}
+    th{color:var(--muted); font-weight:800; text-align:left; position:sticky; top:0; background:rgba(17,24,39,.92); backdrop-filter: blur(6px);}
+    tr:hover td{background:rgba(255,255,255,.03)}
+
+    .legend{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+    .tag{display:inline-flex; gap:8px; align-items:center; padding:2px 10px; border-radius:999px; border:1px solid var(--border); font-size:12px; color:var(--text)}
+    .sw{width:10px; height:10px; border-radius:3px; border:1px solid rgba(255,255,255,.15)}
+
+    .diffHeader{display:flex; gap:10px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap;}
+    .diffHeader h2{margin:0; font-size:16px; font-weight:900}
+    .diffMeta{display:flex; gap:8px; flex-wrap:wrap}
+
+    .diffArea{margin-top:10px; overflow:auto; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.02)}
+    .segTitle{padding:8px 10px; color:var(--muted); font-size:12px; border-bottom:1px dashed var(--border)}
+
+    /* WER/CER 세로 비교용 */
+    .vTable{width:100%; border-collapse:separate; border-spacing:0; table-layout:auto;}
+    .vTable th, .vTable td{border-bottom:1px solid var(--border); padding:8px 10px; font-size:12px; vertical-align:top;}
+    .vIdx{width:70px; color:var(--muted); font-weight:900; background:rgba(0,0,0,.15)}
+    .vRef{width:44%;}
+    .vHyp{width:44%;}
+    .vChk{width:70px; text-align:center;}
+    .vCell{word-break:break-word; white-space:pre-wrap;}
+
+    .ok{background:rgba(21,58,34,.70)}
+    .sub{background:rgba(58,26,26,.70)}
+    .del{background:rgba(58,46,16,.70)}
+    .ins{background:rgba(17,38,58,.70)}
+
+    .adjBadge{display:inline-block; padding:1px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted); font-size:11px; margin-left:8px;}
+
+    .controls{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px}
+    .controls input[type=checkbox]{transform: translateY(1px)}
+
+    /* Delay KPI */
+    .kpi{display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:10px;}
+    @media (min-width: 980px){ .kpi{grid-template-columns: 1fr 1fr 1fr 1fr;} }
+    .k{padding:10px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.02)}
+    .k .t{font-size:12px; color:var(--muted); font-weight:900}
+    .k .v{margin-top:6px; font-size:18px; font-weight:900}
+
+    canvas{width:100%; height:220px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.02)}
+
+    .footer{margin-top:14px; color:var(--muted); font-size:12px}
+    [hidden]{display:none !important;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <h1>측정기 통합 웹앱</h1>
+      <div class="tabs" role="tablist" aria-label="tools">
+        <button class="tabbtn" id="tab-wer" role="tab" aria-selected="true" aria-controls="panel-wer" type="button">WER/CER 측정기</button>
+        <button class="tabbtn" id="tab-delay" role="tab" aria-selected="false" aria-controls="panel-delay" type="button">지연(ms) 측정기</button>
+      </div>
+    </div>
+
+    <!-- =====================
+         Panel: WER/CER
+         ===================== -->
+    <section id="panel-wer" role="tabpanel" aria-labelledby="tab-wer">
+      <div class="grid">
+        <div class="card" id="wer-left">
+          <div class="row" style="justify-content:space-between; align-items:flex-start; gap:12px;">
+            <div style="flex:1; min-width:240px;">
+              <label>레퍼런스(전사문) 파일 1개</label>
+              <input data-w="refFile" type="file" accept=".txt" />
+            </div>
+            <div style="flex:1; min-width:240px;">
+              <label>가설(STT 결과) 파일 여러 개</label>
+              <input data-w="hypFiles" type="file" accept=".txt" multiple />
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:10px; justify-content:space-between;">
+            <button data-w="btnCompute" disabled type="button">계산하기</button>
+            <span class="pill"><span class="mono" data-w="status">대기</span></span>
+          </div>
+
+          <div class="card" style="margin-top:12px; padding:12px;">
+            <div style="font-weight:900; margin-bottom:6px;">정규화 규칙</div>
+            <div class="small">• NFC 정규화</div>
+            <div class="small">• <span class="mono">[ ... ]</span> 타임태그 제거</div>
+            <div class="small">• <span class="mono">\r \t BOM</span> 제거, 줄바꿈 → 공백, 연속 공백 정리</div>
+            <div class="small">• <b>문장부호 제거</b>: <span class="mono">.,?!</span> 및 한/중/영 주요 구두점</div>
+            <div class="small" style="color:#fecaca; margin-top:6px;">※ 숫자/의미 기반 정규화는 하지 않습니다.</div>
+          </div>
+
+          <div class="legend">
+            <span class="tag"><span class="sw" style="background:rgba(21,58,34,.9)"></span>정답(OK)</span>
+            <span class="tag"><span class="sw" style="background:rgba(58,26,26,.9)"></span>치환(SUB)</span>
+            <span class="tag"><span class="sw" style="background:rgba(58,46,16,.9)"></span>삭제(DEL)</span>
+            <span class="tag"><span class="sw" style="background:rgba(17,38,58,.9)"></span>삽입(INS)</span>
+            <span class="small">∅ 는 해당 위치에 토큰이 없음을 의미합니다.</span>
+          </div>
+
+          <div class="footer">• 이 페이지는 <b>단일 HTML 파일</b>로 동작합니다. 서버 없이도 브라우저에서 열어 사용할 수 있습니다.</div>
+        </div>
+
+        <div class="card" id="wer-right">
+          <div class="diffHeader">
+            <div>
+              <h2 data-w="rightTitle">결과</h2>
+              <div class="small" data-w="rightSub">REF/HYP를 업로드하고 계산을 누르세요.</div>
+            </div>
+            <div class="diffMeta" data-w="meta"></div>
+          </div>
+
+          <div class="controls">
+            <span class="pill">레벨:
+              <select data-w="level" style="margin-left:8px;">
+                <option value="word" selected>word (WER)</option>
+                <option value="char">char (CER)</option>
+              </select>
+            </span>
+            <span class="pill">보기 방식:
+              <select data-w="layout" style="margin-left:8px;">
+                <option value="vertical" selected>세로(추천)</option>
+                <option value="horizontal">가로(기존)</option>
+              </select>
+            </span>
+            <label class="pill"><input data-w="hideOk" type="checkbox" /> 정답 숨김</label>
+            <span class="pill">오류 주변
+              <input data-w="ctx" type="number" min="1" max="50" value="6" />
+            </span>
+            <label class="pill"><input data-w="full" type="checkbox" /> 전체 표시(긴 문서 주의)</label>
+            <button data-w="applyChecks" type="button" title="체크된 항목을 '맞음'으로 반영하여 WER/CER 재계산">체크완료(재계산)</button>
+            <button data-w="resetChecks" type="button" title="현재 파일의 체크를 초기화">체크초기화</button>
+            <span class="pill" data-w="checkedCount">checked: 0</span>
+          </div>
+
+          <div style="margin-top:10px; overflow:auto; max-height:320px; border:1px solid var(--border); border-radius:12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:38px;">#</th>
+                  <th>File</th>
+                  <th style="width:110px;">WER</th>
+                  <th style="width:110px;">CER</th>
+                  <th style="width:70px;">S</th>
+                  <th style="width:70px;">I</th>
+                  <th style="width:70px;">D</th>
+                  <th style="width:70px;">H</th>
+                </tr>
+              </thead>
+              <tbody data-w="tbody">
+                <tr><td colspan="8" class="small">아직 계산 결과가 없습니다.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div data-w="diff" class="diffArea" style="margin-top:12px;">
+            <div class="segTitle">여기에 diff가 표시됩니다.</div>
+          </div>
+
+          <div class="card" style="margin-top:12px; padding:12px;">
+            <div style="font-weight:900; margin-bottom:6px;">검수 기능</div>
+            <div class="small">• 세로 보기에서 오류(SUB/DEL/INS) 행 오른쪽 <b>체크</b>는 “이건 맞는 거야(OK로 인정)” 의미입니다.</div>
+            <div class="small">• <b>체크완료(재계산)</b>을 누르면 체크된 오류를 OK로 간주하여 <b>WER/CER이 다시 계산</b>됩니다.</div>
+            <div class="small">※ 체크는 파일별/레벨별로 저장됩니다. (word와 char은 별개)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================
+         Panel: Delay
+         ===================== -->
+    <section id="panel-delay" role="tabpanel" aria-labelledby="tab-delay" hidden>
+      <div class="grid">
+        <div class="card" id="delay-left">
+          <div class="row" style="justify-content:space-between; align-items:flex-start;">
+            <div style="flex:1; min-width:240px;">
+              <label>log.txt 업로드</label>
+              <input data-d="file" type="file" accept=".txt,.log" />
+            </div>
+            <div style="flex:1; min-width:240px;">
+              <label>추출 패턴(정규식, 캡처 1개 = 숫자ms)</label>
+              <input data-d="pattern" type="text" class="mono" value="지연\s*[:：]\s*(\d+)\s*ms" />
+              <div class="small" style="margin-top:6px;">예: <span class="mono">지연: 4109ms</span>, <span class="mono">지연 : 4109 ms</span> 모두 잡힘</div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;">
+            <label>또는 로그 텍스트를 직접 붙여넣기</label>
+            <textarea data-d="text" placeholder="여기에 log 내용을 붙여넣을 수 있습니다."></textarea>
+          </div>
+
+          <div class="row" style="margin-top:10px; justify-content:space-between;">
+            <button data-d="analyze" type="button">분석하기</button>
+            <span class="pill"><span data-d="status" class="mono">대기</span></span>
+          </div>
+
+          <div class="footer">• 브라우저에서만 처리되며 서버로 업로드되지 않습니다.</div>
+        </div>
+
+        <div class="card" id="delay-right">
+          <div class="row" style="justify-content:space-between; align-items:flex-start;">
+            <div>
+              <div class="pill">추출 결과</div>
+              <div class="small" data-d="summary" style="margin-top:6px;">아직 분석 전입니다.</div>
+            </div>
+            <div class="row">
+              <button data-d="download" disabled type="button">값 CSV 다운로드</button>
+              <button data-d="clear" type="button">초기화</button>
+            </div>
+          </div>
+
+          <div class="kpi" data-d="kpi"></div>
+
+          <div style="margin-top:12px;">
+            <div class="pill">분포(히스토그램)</div>
+            <div class="small" style="margin:6px 0 10px;">대략적인 분포를 보기 위한 간단한 그래프입니다.</div>
+            <canvas data-d="chart" width="1000" height="260"></canvas>
+          </div>
+
+          <div style="margin-top:12px; overflow:auto; max-height:240px; border:1px solid var(--border); border-radius:12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:90px;">#</th>
+                  <th>ms 값</th>
+                </tr>
+              </thead>
+              <tbody data-d="vals">
+                <tr><td colspan="2" class="small">분석 후 값이 표시됩니다.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">• 두 도구는 각각 독립 스코프로 동작하여 ID/이벤트 충돌이 나지 않도록 구성했습니다.</div>
+  </div>
+
+<script>
+  "use strict";
+
+  // ----------------------------
+  // Tabs
+  // ----------------------------
+  (function setupTabs(){
+    const tabWer = document.getElementById("tab-wer");
+    const tabDelay = document.getElementById("tab-delay");
+    const panelWer = document.getElementById("panel-wer");
+    const panelDelay = document.getElementById("panel-delay");
+
+    function activate(which){
+      const isWer = which === "wer";
+      tabWer.setAttribute("aria-selected", isWer ? "true" : "false");
+      tabDelay.setAttribute("aria-selected", !isWer ? "true" : "false");
+      panelWer.hidden = !isWer;
+      panelDelay.hidden = isWer;
+    }
+
+    tabWer.addEventListener("click", () => activate("wer"));
+    tabDelay.addEventListener("click", () => activate("delay"));
+  })();
+
+  // ============================
+  // WER/CER App (scoped)
+  // ============================
+  (function initWerCer(){
+    const root = document.getElementById("panel-wer");
+    const q = (key) => root.querySelector(`[data-w="${key}"]`);
+
+    // 문장부호 제거 대상(영/한/중 주요 구두점)
+    const PUNCT_RE = /[~.,?!:;\u3002\uFF0C\uFF1F\uFF01\uFF1B\uFF1A\u201C\u201D\u2018\u2019\"'\u00B7\u2026\(\)\[\]\{\}<>\u3001]/g;
+
+    function normalizeText(text) {
+      text = (text ?? "").normalize("NFC");
+      text = text.replace(/\[.*?\]/gs, "");
+      text = text.replace(/\r/g, "").replace(/\t/g, "").replace(/\uFEFF/g, "");
+      text = text.replace(PUNCT_RE, "");
+      text = text.replace(/\n/g, " ");
+      text = text.replace(/\s+/g, " ").trim();
+      return text;
+    }
+
+    function readFileText(file) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = () => reject(fr.error);
+        fr.onload = () => resolve(fr.result ?? "");
+        fr.readAsText(file, "utf-8");
+      });
+    }
+
+    function escapeHtml(s) {
+      return (s ?? "").replace(/[&<>\"']/g, (c) => ({
+        "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"
+      }[c]));
+    }
+
+    // Myers diff
+    function myersDiff(a, b) {
+      const N = a.length, M = b.length;
+      const max = N + M;
+      const v = new Map();
+      v.set(1, 0);
+      const trace = [];
+      function getV(k) { return v.has(k) ? v.get(k) : -Infinity; }
+
+      for (let d = 0; d <= max; d++) {
+        trace.push(new Map(v));
+        for (let k = -d; k <= d; k += 2) {
+          let x;
+          const down = (k === -d) || (k !== d && getV(k - 1) < getV(k + 1));
+          if (down) x = getV(k + 1);
+          else x = getV(k - 1) + 1;
+          let y = x - k;
+          while (x < N && y < M && a[x] === b[y]) { x++; y++; }
+          v.set(k, x);
+          if (x >= N && y >= M) return backtrack(trace, a, b);
+        }
+      }
+      return backtrack(trace, a, b);
+    }
+
+    function backtrack(trace, a, b) {
+      let x = a.length;
+      let y = b.length;
+      const script = [];
+      function getV(map, k) { return map.has(k) ? map.get(k) : -Infinity; }
+
+      for (let d = trace.length - 1; d >= 0; d--) {
+        const v = trace[d];
+        const k = x - y;
+        const down = (k === -d) || (k !== d && getV(v, k - 1) < getV(v, k + 1));
+        const prevK = down ? (k + 1) : (k - 1);
+        const prevX = getV(v, prevK);
+        const prevY = prevX - prevK;
+
+        while (x > prevX && y > prevY) {
+          script.push({ type: "equal", valueA: a[x - 1], valueB: b[y - 1] });
+          x--; y--;
+        }
+
+        if (d === 0) break;
+
+        if (down) { script.push({ type: "insert", valueB: b[y - 1] }); y--; }
+        else { script.push({ type: "delete", valueA: a[x - 1] }); x--; }
+      }
+
+      script.reverse();
+      return script;
+    }
+
+    function scriptToPairs(script) {
+      const pairs = [];
+      let i = 0;
+      let S = 0, I = 0, D = 0, H = 0;
+
+      while (i < script.length) {
+        const op = script[i];
+        if (op.type === "equal") {
+          pairs.push({ ref: op.valueA, hyp: op.valueB, op: "ok" });
+          H++; i++; continue;
+        }
+
+        if (op.type === "delete") {
+          const dels = [];
+          while (i < script.length && script[i].type === "delete") { dels.push(script[i].valueA); i++; }
+
+          const ins = [];
+          let j = i;
+          while (j < script.length && script[j].type === "insert") { ins.push(script[j].valueB); j++; }
+
+          const k = Math.min(dels.length, ins.length);
+          for (let t = 0; t < k; t++) { pairs.push({ ref: dels[t], hyp: ins[t], op: "sub" }); S++; }
+          for (let t = k; t < dels.length; t++) { pairs.push({ ref: dels[t], hyp: "", op: "del" }); D++; }
+          for (let t = k; t < ins.length; t++) { pairs.push({ ref: "", hyp: ins[t], op: "ins" }); I++; }
+
+          i = j;
+          continue;
+        }
+
+        if (op.type === "insert") {
+          pairs.push({ ref: "", hyp: op.valueB, op: "ins" });
+          I++; i++; continue;
+        }
+
+        i++;
+      }
+
+      return { pairs, counts: { S, I, D, H } };
+    }
+
+    function rateFromCounts(counts, refLen) {
+      if (!refLen) return 0;
+      return (counts.S + counts.I + counts.D) / refLen;
+    }
+
+    function computeWindows(pairs, context, maxWindows) {
+      const err = [];
+      for (let i = 0; i < pairs.length; i++) if (pairs[i].op !== "ok") err.push(i);
+      if (err.length === 0) return [[0, Math.min(pairs.length, 200)]];
+
+      const windows = [];
+      let start = Math.max(err[0] - context, 0);
+      let end = Math.min(err[0] + context + 1, pairs.length);
+
+      for (let idx = 1; idx < err.length; idx++) {
+        const i = err[idx];
+        const s = Math.max(i - context, 0);
+        const e = Math.min(i + context + 1, pairs.length);
+        if (s <= end) end = Math.max(end, e);
+        else { windows.push([start, end]); start = s; end = e; }
+      }
+      windows.push([start, end]);
+      return windows.slice(0, maxWindows);
+    }
+
+    function ovKey(file, level) { return `${file}|${level}`; }
+
+    const state = {
+      ref: null,
+      refTokensWord: null,
+      refTokensChar: null,
+      hyps: [],
+      selectedName: null,
+      overrides: new Map(),
+    };
+
+    function getOverrideSet(file, level) {
+      const k = ovKey(file, level);
+      if (!state.overrides.has(k)) state.overrides.set(k, new Set());
+      return state.overrides.get(k);
+    }
+
+    function overrideCount(file, level) {
+      const set = state.overrides.get(ovKey(file, level));
+      return set ? set.size : 0;
+    }
+
+    function computeAdjusted(pairs, baseCounts, refLen, overrideSet) {
+      const adj = { S: baseCounts.S, I: baseCounts.I, D: baseCounts.D, H: baseCounts.H };
+      if (!overrideSet || overrideSet.size === 0) return { counts: adj, rate: rateFromCounts(adj, refLen) };
+
+      overrideSet.forEach((idx) => {
+        const p = pairs[idx];
+        if (!p || p.op === "ok") return;
+        if (p.op === "sub" && adj.S > 0) adj.S -= 1;
+        else if (p.op === "ins" && adj.I > 0) adj.I -= 1;
+        else if (p.op === "del" && adj.D > 0) adj.D -= 1;
+        adj.H += 1;
+      });
+
+      return { counts: adj, rate: rateFromCounts(adj, refLen) };
+    }
+
+    function buildCorrectedHypWordsFromWordPairs(wordPairs, wordOverrideSet) {
+      const out = [];
+      const set = wordOverrideSet || new Set();
+
+      for (let i = 0; i < wordPairs.length; i++) {
+        const p = wordPairs[i];
+        const approved = set.has(i);
+
+        if (p.op === "ok") {
+          if (p.hyp) out.push(p.hyp);
+          continue;
+        }
+
+        if (p.op === "sub") {
+          out.push(approved ? (p.ref || "") : (p.hyp || ""));
+          continue;
+        }
+
+        if (p.op === "del") {
+          if (approved && p.ref) out.push(p.ref);
+          continue;
+        }
+
+        if (p.op === "ins") {
+          if (!approved && p.hyp) out.push(p.hyp);
+          continue;
+        }
+      }
+
+      return out.filter(w => w !== "");
+    }
+
+    function renderDiffVertical(pairs, opts) {
+      const { showOk, context, full, file, level, overrideSet } = opts;
+      const MAX_WINDOWS = 140;
+
+      const windows = full
+        ? [[0, pairs.length]]
+        : (pairs.length > 400 ? computeWindows(pairs, context, MAX_WINDOWS) : [[0, pairs.length]]);
+
+      const segs = windows.map(([s, e]) => {
+        const seg = pairs.slice(s, e);
+        const rows = [];
+
+        for (let local = 0; local < seg.length; local++) {
+          const idx = s + local;
+          const p = seg[local];
+
+          const overridden = overrideSet && overrideSet.has(idx);
+          const opClass = overridden ? "ok" : p.op;
+          if (!showOk && opClass === "ok") continue;
+
+          const r = p.ref ? escapeHtml(p.ref) : "∅";
+          const h = p.hyp ? escapeHtml(p.hyp) : "∅";
+
+          const canCheck = (p.op !== "ok");
+          const checked = overridden ? "checked" : "";
+          const chkCell = canCheck
+            ? `<input class="mark-ok" type="checkbox" data-idx="${idx}" data-file="${escapeHtml(file)}" data-level="${escapeHtml(level)}" ${checked} />`
+            : "";
+
+          rows.push(`
+            <tr class="${opClass}">
+              <td class="vIdx mono">${idx}</td>
+              <td class="vCell vRef ${opClass}">${r}</td>
+              <td class="vCell vHyp ${opClass}">${h}</td>
+              <td class="vChk ${opClass}">${chkCell}</td>
+            </tr>
+          `);
+        }
+
+        return `
+          <div class="segTitle">tokens [${s}:${e}]</div>
+          <table class="vTable">
+            <thead>
+              <tr>
+                <th class="vIdx">idx</th>
+                <th class="vRef">REF</th>
+                <th class="vHyp">HYP</th>
+                <th class="vChk">맞음</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.join("") || `<tr><td colspan="4" class="small">(이 구간은 모두 정답이어서 숨김 처리되었습니다)</td></tr>`}
+            </tbody>
+          </table>
+        `;
+      }).join('<div style="border-top:1px dashed var(--border)"></div>');
+
+      return segs || `<div class="segTitle">표시할 내용이 없습니다.</div>`;
+    }
+
+    function renderDiffHorizontal(pairs, opts) {
+      const { showOk, context, full } = opts;
+      const MAX_WINDOWS = 80;
+
+      const windows = full
+        ? [[0, pairs.length]]
+        : (pairs.length > 400 ? computeWindows(pairs, context, MAX_WINDOWS) : [[0, pairs.length]]);
+
+      const segs = windows.map(([s,e]) => {
+        const seg = pairs.slice(s,e);
+
+        const refCells = seg.map(p => {
+          const cls = p.op;
+          const v = p.ref ? escapeHtml(p.ref) : "∅";
+          if (!showOk && cls === "ok") return `<td class="vCell" style="color:var(--muted)"> </td>`;
+          return `<td class="vCell ${cls}">${v}</td>`;
+        }).join("");
+
+        const hypCells = seg.map(p => {
+          const cls = p.op;
+          const v = p.hyp ? escapeHtml(p.hyp) : "∅";
+          if (!showOk && cls === "ok") return `<td class="vCell" style="color:var(--muted)"> </td>`;
+          return `<td class="vCell ${cls}">${v}</td>`;
+        }).join("");
+
+        return `
+          <div class="segTitle">tokens [${s}:${e}]</div>
+          <table class="vTable" style="table-layout:fixed;">
+            <tr>
+              <td class="vIdx">REF</td>
+              ${refCells}
+            </tr>
+            <tr>
+              <td class="vIdx">HYP</td>
+              ${hypCells}
+            </tr>
+          </table>
+        `;
+      }).join('<div style="border-top:1px dashed var(--border)"></div>');
+
+      return segs || `<div class="segTitle">표시할 내용이 없습니다.</div>`;
+    }
+
+    function renderDiff(pairs, opts) {
+      const { layout } = opts;
+      if (layout === "vertical") return renderDiffVertical(pairs, opts);
+      return renderDiffHorizontal(pairs, opts);
+    }
+
+    function setStatus(msg) { q("status").textContent = msg; }
+
+    function canCompute() {
+      q("btnCompute").disabled = !(!!state.ref && state.hyps.length > 0);
+    }
+
+    q("refFile").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      setStatus("REF 읽는 중...");
+      const raw = await readFileText(f);
+      state.ref = normalizeText(raw);
+      state.refTokensWord = state.ref.length ? state.ref.split(" ") : [];
+      state.refTokensChar = Array.from(state.ref);
+      setStatus(`REF 준비됨 (${state.refTokensWord.length} words)`);
+      canCompute();
+    });
+
+    q("hypFiles").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files ?? []);
+      if (!files.length) return;
+      setStatus("HYP 읽는 중...");
+
+      const hyps = [];
+      for (const f of files) {
+        const raw = await readFileText(f);
+        const text = normalizeText(raw);
+        hyps.push({
+          name: f.name,
+          text,
+          tokensWord: text.length ? text.split(" ") : [],
+          tokensChar: Array.from(text),
+          resWord: null,
+          resChar: null,
+          adjWord: null,
+          adjChar: null,
+        });
+      }
+      hyps.sort((a,b)=>a.name.localeCompare(b.name));
+      state.hyps = hyps;
+      setStatus(`HYP 준비됨 (${hyps.length} files)`);
+      canCompute();
+    });
+
+    function computeOne(refTokens, hypTokens) {
+      const script = myersDiff(refTokens, hypTokens);
+      const { pairs, counts } = scriptToPairs(script);
+      const refLen = refTokens.length;
+      const hypLen = hypTokens.length;
+      const rate = rateFromCounts(counts, refLen);
+      return { pairs, counts, refLen, hypLen, rate };
+    }
+
+    q("btnCompute").addEventListener("click", () => {
+      if (!state.ref) return;
+      setStatus("계산 중...");
+
+      const refW = state.refTokensWord ?? [];
+      const refC = state.refTokensChar ?? [];
+
+      for (const h of state.hyps) {
+        h.resWord = computeOne(refW, h.tokensWord);
+
+        const CHAR_LIMIT = 20000;
+        if (refC.length <= CHAR_LIMIT && h.tokensChar.length <= CHAR_LIMIT) {
+          h.resChar = computeOne(refC, h.tokensChar);
+        } else {
+          h.resChar = { pairs: [], counts: {S:0,I:0,D:0,H:0}, refLen: refC.length, hypLen: h.tokensChar.length, rate: NaN, skipped: true };
+        }
+
+        h.adjWord = null;
+        h.adjChar = null;
+      }
+
+      renderTable();
+      setStatus("완료");
+      if (state.hyps.length) selectHyp(state.hyps[0].name);
+    });
+
+    function fmt(n) {
+      if (Number.isNaN(n)) return "-";
+      return (Math.round(n * 10000) / 10000).toFixed(4);
+    }
+
+    function renderTable() {
+      const tbody = q("tbody");
+      tbody.innerHTML = "";
+
+      state.hyps.forEach((h, idx) => {
+        const wObj = h.adjWord || h.resWord;
+        const cObj = h.adjChar || h.resChar;
+
+        const w = wObj?.rate ?? NaN;
+        const c = cObj?.rate ?? NaN;
+        const counts = (h.adjWord ? h.adjWord.counts : (h.resWord?.counts || {S:0,I:0,D:0,H:0}));
+
+        const wAdjBadge = h.adjWord ? '<span class="adjBadge">adj</span>' : "";
+        const cAdjBadge = h.adjChar ? '<span class="adjBadge">adj</span>' : "";
+
+        const tr = document.createElement("tr");
+        tr.style.cursor = "pointer";
+        tr.innerHTML = `
+          <td class="mono">${idx+1}</td>
+          <td class="mono">${escapeHtml(h.name)}</td>
+          <td class="mono">${fmt(w)} ${wAdjBadge}</td>
+          <td class="mono">${fmt(c)} ${cAdjBadge}</td>
+          <td class="mono">${counts.S}</td>
+          <td class="mono">${counts.I}</td>
+          <td class="mono">${counts.D}</td>
+          <td class="mono">${counts.H}</td>
+        `;
+        tr.addEventListener("click", () => selectHyp(h.name));
+        tbody.appendChild(tr);
+      });
+
+      q("rightTitle").textContent = `결과 (${state.hyps.length} files)`;
+      q("rightSub").textContent = "행을 클릭하면 아래에 REF/HYP diff가 표시됩니다.";
+    }
+
+    function updateCheckedPill(file, level) {
+      q("checkedCount").textContent = `checked: ${overrideCount(file, level)}`;
+    }
+
+    function selectHyp(name) {
+      state.selectedName = name;
+      const h = state.hyps.find(x => x.name === name);
+      if (!h) return;
+
+      const level = q("level").value;
+      const layout = q("layout").value;
+      const showOk = !q("hideOk").checked;
+      const context = Math.max(1, Math.min(50, parseInt(q("ctx").value || "6", 10)));
+      const full = q("full").checked;
+
+      const out = (level === "word") ? h.resWord : h.resChar;
+
+      // Meta
+      const meta = q("meta");
+      meta.innerHTML = "";
+
+      const pills = [];
+      if (level === "word") {
+        pills.push(["WER", fmt((h.adjWord || out)?.rate ?? NaN)]);
+        const cts = (h.adjWord || out)?.counts || {S:0,I:0,D:0,H:0};
+        pills.push(["S", cts.S]);
+        pills.push(["I", cts.I]);
+        pills.push(["D", cts.D]);
+        pills.push(["H", cts.H]);
+        pills.push(["REF words", (out?.refLen ?? 0)]);
+        pills.push(["HYP words", (out?.hypLen ?? 0)]);
+      } else {
+        if (out?.skipped) pills.push(["CER", "길이 제한으로 스킵됨"]);
+        else {
+          pills.push(["CER", fmt((h.adjChar || out)?.rate ?? NaN)]);
+          pills.push(["REF chars", (out?.refLen ?? 0)]);
+          pills.push(["HYP chars", (out?.hypLen ?? 0)]);
+        }
+      }
+
+      for (const [k, v] of pills) {
+        const el = document.createElement("span");
+        el.className = "pill";
+        el.innerHTML = `<span class="mono">${escapeHtml(String(k))}: ${escapeHtml(String(v))}</span>`;
+        meta.appendChild(el);
+      }
+
+      const diff = q("diff");
+      if (!out || (level === "char" && out.skipped)) {
+        diff.innerHTML = `<div class="segTitle">char 레벨은 길이 제한 때문에 스킵되었습니다. (코드 상 CHAR_LIMIT 조정 가능)</div>`;
+        updateCheckedPill(name, level);
+        return;
+      }
+
+      const overrideSet = getOverrideSet(name, level);
+      updateCheckedPill(name, level);
+
+      diff.innerHTML = renderDiff(out.pairs, { showOk, context, full, layout, file: name, level, overrideSet });
+      q("rightSub").textContent = `${name} (${level}) diff 표시 중`;
+    }
+
+    // 체크박스 change
+    q("diff").addEventListener("change", (e) => {
+      const t = e.target;
+      if (!(t instanceof HTMLInputElement)) return;
+      if (!t.classList.contains("mark-ok")) return;
+
+      const idx = parseInt(t.dataset.idx || "-1", 10);
+      const file = t.dataset.file || state.selectedName;
+      const level = t.dataset.level || q("level").value;
+      if (!file || !level || idx < 0) return;
+
+      const set = getOverrideSet(file, level);
+      if (t.checked) set.add(idx);
+      else set.delete(idx);
+
+      updateCheckedPill(file, level);
+    });
+
+    // 재계산
+    q("applyChecks").addEventListener("click", () => {
+      const name = state.selectedName;
+      if (!name) return;
+      const h = state.hyps.find(x => x.name === name);
+      if (!h) return;
+
+      // 1) WER
+      if (h.resWord) {
+        const setW = getOverrideSet(name, "word");
+        const adjW = computeAdjusted(h.resWord.pairs, h.resWord.counts, h.resWord.refLen, setW);
+        h.adjWord = { ...h.resWord, counts: adjW.counts, rate: adjW.rate, adjusted: true };
+      }
+
+      // 2) CER
+      if (h.resChar && !h.resChar.skipped) {
+        const refC = state.refTokensChar ?? [];
+
+        let baseCharObj = h.resChar;
+        if (h.resWord) {
+          const setW = getOverrideSet(name, "word");
+          const correctedHypWords = buildCorrectedHypWordsFromWordPairs(h.resWord.pairs, setW);
+          const correctedHypText = correctedHypWords.join(" ");
+          const correctedHypChars = Array.from(correctedHypText);
+          baseCharObj = computeOne(refC, correctedHypChars);
+        }
+
+        const setC = getOverrideSet(name, "char");
+        const adjC = computeAdjusted(baseCharObj.pairs, baseCharObj.counts, baseCharObj.refLen, setC);
+        h.adjChar = { ...baseCharObj, counts: adjC.counts, rate: adjC.rate, adjusted: true };
+      }
+
+      renderTable();
+      selectHyp(name);
+    });
+
+    q("resetChecks").addEventListener("click", () => {
+      const name = state.selectedName;
+      if (!name) return;
+
+      state.overrides.delete(ovKey(name, "word"));
+      state.overrides.delete(ovKey(name, "char"));
+
+      const h = state.hyps.find(x => x.name === name);
+      if (h) { h.adjWord = null; h.adjChar = null; }
+
+      renderTable();
+      selectHyp(name);
+    });
+
+    ["level","layout","hideOk","ctx","full"].forEach((key) => {
+      q(key).addEventListener("change", () => {
+        const name = state.selectedName || state.hyps[0]?.name;
+        if (name) selectHyp(name);
+      });
+    });
+
+    setStatus("대기");
+  })();
+
+  // ============================
+  // Delay App (scoped)
+  // ============================
+  (function initDelay(){
+    const root = document.getElementById("panel-delay");
+    const q = (key) => root.querySelector(`[data-d="${key}"]`);
+
+    const setStatus = (s) => { q("status").textContent = s; };
+
+    function nfc(text){
+      try { return (text ?? "").normalize("NFC"); } catch { return String(text ?? ""); }
+    }
+
+    function parseRegex(patternText){
+      const trimmed = String(patternText ?? "").trim();
+      if (!trimmed) return null;
+
+      const m = trimmed.match(/^\/(.*)\/([gimsuy]*)$/);
+      if (m){
+        const pat = m[1];
+        const flags = m[2] || "g";
+        return new RegExp(pat, flags.includes("g") ? flags : (flags + "g"));
+      }
+      return new RegExp(trimmed, "g");
+    }
+
+    function extractValues(text, re){
+      const vals = [];
+      const t = nfc(text);
+      if (!(re instanceof RegExp)) return vals;
+      re.lastIndex = 0;
+
+      let match;
+      while ((match = re.exec(t)) !== null){
+        const s = match[1];
+        const v = Number(s);
+        if (Number.isFinite(v)) vals.push(v);
+        if (match.index === re.lastIndex) re.lastIndex++;
+      }
+      return vals;
+    }
+
+    function mean(arr){ let s=0; for (const x of arr) s+=x; return s/arr.length; }
+
+    function stdPop(arr){
+      const m = mean(arr);
+      let ss=0; for (const x of arr){ const d=x-m; ss += d*d; }
+      return Math.sqrt(ss/arr.length);
+    }
+
+    function stdSample(arr){
+      if (arr.length < 2) return 0;
+      const m = mean(arr);
+      let ss=0; for (const x of arr){ const d=x-m; ss += d*d; }
+      return Math.sqrt(ss/(arr.length-1));
+    }
+
+    function quantile(sorted, qv){
+      const n = sorted.length;
+      if (!n) return NaN;
+      const pos = (n - 1) * qv;
+      const base = Math.floor(pos);
+      const rest = pos - base;
+      if (sorted[base + 1] === undefined) return sorted[base];
+      return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
+    }
+
+    function fmt(n){
+      if (!Number.isFinite(n)) return "-";
+      if (Number.isInteger(n)) return String(n);
+      return (Math.round(n * 100) / 100).toFixed(2);
+    }
+
+    function renderKpi(stats){
+      const kpi = q("kpi");
+      kpi.innerHTML = "";
+      const items = [
+        { t: "개수", v: stats.count },
+        { t: "평균(ms)", v: fmt(stats.avg) },
+        { t: "최솟값(ms)", v: fmt(stats.min) },
+        { t: "최댓값(ms)", v: fmt(stats.max) },
+        { t: "편차(표준편차, 모집단)", v: fmt(stats.stdPop) },
+        { t: "표본 표준편차", v: fmt(stats.stdSample) },
+        { t: "중앙값", v: fmt(stats.median) },
+        { t: "95퍼센타일", v: fmt(stats.p95) },
+      ];
+      for (const it of items){
+        const el = document.createElement("div");
+        el.className = "k";
+        el.innerHTML = `<div class="t">${it.t}</div><div class="v mono">${it.v}</div>`;
+        kpi.appendChild(el);
+      }
+    }
+
+    function renderValues(vals){
+      const tbody = q("vals");
+      tbody.innerHTML = "";
+
+      const limit = 3000;
+      const shown = vals.slice(0, limit);
+      shown.forEach((v,i)=>{
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td class="mono">${i+1}</td><td class="mono">${v}</td>`;
+        tbody.appendChild(tr);
+      });
+
+      if (vals.length > limit){
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td colspan="2" class="small">총 ${vals.length}개 중 ${limit}개만 표시했습니다.</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderChart(vals){
+      const canvas = q("chart");
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0,0,W,H);
+
+      if (!vals.length){
+        ctx.fillStyle = "rgba(229,231,235,.8)";
+        ctx.font = "16px ui-monospace, monospace";
+        ctx.fillText("데이터가 없습니다.", 20, 40);
+        return;
+      }
+
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
+
+      const bins = 30;
+      const hist = Array.from({length: bins}, () => 0);
+      const span = Math.max(1, max - min);
+
+      for (const v of vals){
+        const idx = Math.min(bins - 1, Math.floor(((v - min) / span) * bins));
+        hist[idx]++;
+      }
+
+      const peak = Math.max(...hist);
+      const padL = 46, padR = 14, padT = 16, padB = 34;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+
+      ctx.strokeStyle = "rgba(156,163,175,.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + innerH);
+      ctx.lineTo(padL + innerW, padT + innerH);
+      ctx.stroke();
+
+      const barW = innerW / bins;
+      ctx.fillStyle = "rgba(229,231,235,.18)";
+      for (let i=0;i<bins;i++){
+        const h = (hist[i] / peak) * innerH;
+        const x = padL + i * barW;
+        const y = padT + innerH - h;
+        ctx.fillRect(x+1, y, Math.max(1, barW-2), h);
+      }
+
+      ctx.fillStyle = "rgba(156,163,175,.9)";
+      ctx.font = "12px ui-monospace, monospace";
+      ctx.fillText("count", 8, padT + 12);
+      ctx.fillText(String(peak), 8, padT + 26);
+
+      ctx.fillText(String(min) + "ms", padL, padT + innerH + 22);
+      const maxText = String(max) + "ms";
+      const wMax = ctx.measureText(maxText).width;
+      ctx.fillText(maxText, padL + innerW - wMax, padT + innerH + 22);
+    }
+
+    function downloadCSV(vals){
+      if (!Array.isArray(vals) || vals.length === 0){
+        alert("다운로드할 값이 없습니다. 먼저 분석을 실행하세요.");
+        return;
+      }
+
+      const bom = "\ufeff";
+      const rows = ["idx,ms", ...vals.map((v,i)=>`${i+1},${v}`)];
+      const csv = bom + rows.join("\n");
+
+      const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `delay_values_${stamp}.csv`;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    let lastValues = [];
+
+    async function loadFileText(file){
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = () => reject(fr.error);
+        fr.onload = () => resolve(fr.result ?? "");
+        fr.readAsText(file, "utf-8");
+      });
+    }
+
+    async function analyze(){
+      setStatus("분석 중...");
+
+      const pat = q("pattern").value;
+      let re;
+      try{ re = parseRegex(pat); }
+      catch{
+        setStatus("패턴 오류");
+        q("summary").textContent = "정규식 패턴이 올바르지 않습니다.";
+        return;
+      }
+      if (!re){
+        setStatus("패턴 없음");
+        q("summary").textContent = "패턴을 입력하세요.";
+        return;
+      }
+
+      let text = q("text").value || "";
+      const f = q("file").files?.[0];
+      if (f){
+        try{ text = await loadFileText(f); }
+        catch{
+          setStatus("파일 읽기 실패");
+          q("summary").textContent = "파일을 읽지 못했습니다.";
+          return;
+        }
+      }
+
+      text = nfc(text);
+
+      const vals = extractValues(text, re);
+      lastValues = vals;
+
+      if (!vals.length){
+        setStatus("값 없음");
+        q("summary").innerHTML = "패턴에 맞는 값이 없습니다. 예: <span class=\"mono\">지연: 4109ms</span>";
+        q("kpi").innerHTML = "";
+        q("vals").innerHTML = `<tr><td colspan="2" class="small">추출된 값이 없습니다.</td></tr>`;
+        renderChart([]);
+        q("download").disabled = true;
+        return;
+      }
+
+      const sorted = [...vals].sort((a,b)=>a-b);
+      const stats = {
+        count: vals.length,
+        avg: mean(vals),
+        min: sorted[0],
+        max: sorted[sorted.length-1],
+        stdPop: stdPop(vals),
+        stdSample: stdSample(vals),
+        median: quantile(sorted, 0.5),
+        p95: quantile(sorted, 0.95),
+      };
+
+      q("summary").textContent = `총 ${stats.count}개 추출됨 (패턴: ${pat})`;
+      renderKpi(stats);
+      renderValues(vals);
+      renderChart(vals);
+      q("download").disabled = false;
+
+      setStatus("완료");
+    }
+
+    function clearAll(){
+      q("file").value = "";
+      q("text").value = "";
+      lastValues = [];
+      q("summary").textContent = "아직 분석 전입니다.";
+      q("kpi").innerHTML = "";
+      q("vals").innerHTML = `<tr><td colspan="2" class="small">분석 후 값이 표시됩니다.</td></tr>`;
+      renderChart([]);
+      q("download").disabled = true;
+      setStatus("대기");
+    }
+
+    q("analyze").addEventListener("click", analyze);
+    q("download").addEventListener("click", () => downloadCSV(lastValues));
+    q("clear").addEventListener("click", clearAll);
+
+    q("file").addEventListener("change", () => {
+      if (q("file").files?.length) q("text").value = "";
+    });
+
+    renderChart([]);
+  })();
+</script>
+</body>
+</html>
